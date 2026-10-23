@@ -64,7 +64,7 @@
 if [[ ! ${_DOCKERDEV_INCLUDED-} ]]; then
 _DOCKERDEV_INCLUDED=1
 
-DOCKERDEV_VERSION='0.5.6'
+DOCKERDEV_VERSION='0.5.7'
 
 # dockerdev_container_info <container-name>
 #   Get the image name and status of a container.
@@ -113,6 +113,9 @@ _dockerdev_add_user() {
       else
         echo \"\$result\" >&2
         false
+      fi && \
+      if id ubuntu > /dev/null; then
+        deluser ubuntu
       fi && \
       adduser --uid $userid --gid $groupid --disabled-password --gecos '' $(printf %q "$USER")
     else
