@@ -64,7 +64,7 @@
 if [[ ! ${_DOCKERDEV_INCLUDED-} ]]; then
 _DOCKERDEV_INCLUDED=1
 
-DOCKERDEV_VERSION='0.5.8'
+DOCKERDEV_VERSION='0.5.9'
 
 # dockerdev_container_info <container-name>
 #   Get the image name and status of a container.
@@ -83,13 +83,16 @@ dockerdev_start_new_container() {
   local container_name=$1
   local image_name=$2
   shift 2
-  local umask
+  local umask_args=()
   echo 'Starting new container' 1>&2 &&
   # Use the host's umask so files created in the container get the same
   # permissions as files created on the host. Newer versions of Docker give
-  # containers a umask of 0 unless one is specified.
-  umask=$(umask) &&
-  docker run -d --umask "$umask" "$@" --name "$container_name" "$image_name"
+  # containers a umask of 0 unless one is specified. Older versions do not
+  # support --umask at all, so only use it if it is available.
+  if docker run --help 2>&1 | grep -F -- '--umask' > /dev/null; then
+    umask_args=(--umask "$(umask)")
+  fi &&
+  docker run -d ${umask_args[@]+"${umask_args[@]}"} "$@" --name "$container_name" "$image_name"
 }
 
 _dockerdev_add_user() {
