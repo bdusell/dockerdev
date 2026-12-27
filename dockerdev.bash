@@ -106,25 +106,29 @@ _dockerdev_add_user() {
   groupid=$(id -g "$USER") &&
   # On Mac, the group name might not be valid in Linux, so we normalize it.
   groupname=$(id -gn "$USER" | tr '[A-Z]' '[a-z]' | sed 's/[^-a-z0-9_.@]/-/g') &&
+  # The ID and the name of the group may already be in use inside the container.
+  # This happens on Mac, where the group is called staff and its ID is 20. If
+  # there is a group with the same ID, use that one, whatever its name is. If only
+  # the name is in use, create the group with a different name.
   echo "
+    get_group() {
+      grep '^[^:]*:[^:]*:$groupid:' /etc/group | head -1 | cut -d : -f 1
+    }
     if addgroup --help 2>&1 | head -1 | grep -i busybox > /dev/null; then
-      if ! result=\`addgroup -g $groupid $(printf %q "$groupname") 2>&1\`; then
-        echo \"\$result\" | grep '^addgroup: .* in use$'
-      else
-        echo \"\$result\" >&2
-        false
+      if [ ! \"\$(get_group)\" ]; then
+        addgroup -g $groupid $(printf %q "$groupname") ||
+        addgroup -g $groupid dockerdev-$groupid
       fi &&
-      adduser -u $userid -G $(printf %q "$groupname") -D -g '' $(printf %q "$USER")
+      adduser -u $userid -G \"\$(get_group)\" -D -g '' $(printf %q "$USER")
     elif addgroup --help 2>&1 | grep -F -- '--gid ID' > /dev/null; then
-      if ! result=\`addgroup --gid $groupid $(printf %q "$groupname") 2>&1\`; then
-        echo \"\$result\" | grep 'The group \`.*'\\'' already exists\\.$'
-      else
-        echo \"\$result\" >&2
-        false
-      fi && \
-      if id ubuntu > /dev/null; then
+      # Do this first, because it also deletes the group of the ubuntu user.
+      if id ubuntu > /dev/null 2>&1; then
         deluser ubuntu
-      fi && \
+      fi &&
+      if [ ! \"\$(get_group)\" ]; then
+        addgroup --gid $groupid $(printf %q "$groupname") ||
+        addgroup --gid $groupid dockerdev-$groupid
+      fi &&
       adduser --uid $userid --gid $groupid --disabled-password --gecos '' $(printf %q "$USER")
     else
       echo 'error: Could not figure out how to add a new user.' >&2
